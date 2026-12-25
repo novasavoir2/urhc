@@ -13,15 +13,15 @@ pages = {
  "ressources":"Ressources bibliques",
  "administration":"Administration"
 }
-primary = ["index","tv","music","predications","actualites"]
+primary = ["index","tv","music","predications","bibliotheque","actualites"]
 for slug, title in pages.items():
  nav = "".join(f'<a href="{k}.html" {"aria-current=page" if k==slug else ""}>{escape(pages[k])}</a>' for k in primary)
  more = "".join(f'<a href="{k}.html">{escape(pages[k])}</a>' for k in pages if k not in primary + ["connexion","profil","media","administration","plan","confidentialite","mentions"])
  html = f'''<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#260509"><title>{escape(title)} · URHC Connect</title>
-<link rel="stylesheet" href="platform.css">
-<script defer src="catalog.js"></script><script defer src="institution.js"></script><script defer src="platform.js"></script></head>
+<link rel="stylesheet" href="platform.css?v=4">
+<script defer src="catalog.js?v=4"></script><script defer src="institution.js?v=4"></script><script defer src="platform.js?v=4"></script></head>
 <body data-page="{slug}">
 <div class="site-loader" id="site-loader" aria-hidden="true"><div class="loader-emblem">✝</div><strong>URHC <span>CONNECT</span></strong><div class="loader-line"></div><small>Chargement de la plateforme</small></div>
 <a class="skip" href="#main">Aller au contenu</a>
@@ -32,6 +32,7 @@ for slug, title in pages.items():
 <nav id="nav" aria-label="Navigation principale">{nav}<details class="explore"><summary>Explorer</summary><div class="menu-panel">{more}</div></details></nav>
 <a class="account" id="account" href="connexion.html">Mon espace <span>↗</span></a>
 </div></header>
+<div class="shell history-bar"><button id="site-back" type="button">← Retour</button><a href="index.html">Accueil</a><span aria-hidden="true">/</span><span>{escape(title)}</span></div>
 <main id="main" class="shell"></main>
 <footer class="footer"><div class="shell footer-inner"><div class="brand">URHC <b>CONNECT</b></div><p>Une Église, une histoire, une communauté connectée.</p>
 <div><a href="histoire.html">Notre histoire</a> · <a href="contact.html">Contact</a> · <a href="solidarite.html">Solidarité</a></div>
