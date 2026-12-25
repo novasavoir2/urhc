@@ -6,26 +6,41 @@ const page=document.body.dataset.page, main=$("#main");
 const groups=["Cantique","Folklore","Chorale","Chorale d’animation","Chorale polyphonique","Zinli","Toba","Gota","Massé","Masségohoun","Musique","Fanfare"];
 const rhythms=["Zinli","Zéni","Toba","Gota","Massé","Masségohoun","Cenkoumen","Cantique"];
 const base=window.URHC_CATALOG||[];
+const baseById=new Map(base.map(r=>[r.id,r]));
+const playbackChannel=typeof BroadcastChannel!=="undefined"?new BroadcastChannel("urhc-playback"):null;
+function announcePlayback(source){
+  document.dispatchEvent(new CustomEvent("urhc-play-start",{detail:{source}}));
+  playbackChannel?.postMessage({type:"start"});
+}
 const localKey="urhc-editorial-v2";
 function loadLocal(){try{return JSON.parse(localStorage.getItem(localKey))||{media:{},pages:{},settings:{}};}catch{return {media:{},pages:{},settings:{}};}}
 let local=loadLocal(), remote={media:{},pages:{},settings:{}}, user=null, localMode=false, toastTimer;
 function toast(t){$("#toast").textContent=t;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("#toast").textContent="",4000);}
 function allMedia(){
   return base.map(r=>({...r,...(remote.media[r.id]||{}),...(local.media[r.id]||{})}))
-    .concat(Object.values({...remote.media,...local.media}).filter(r=>!base.some(b=>b.id===r.id)))
+    .concat(Object.values({...remote.media,...local.media}).filter(r=>!baseById.has(r.id)))
     .filter(r=>!r.hidden);
 }
 function mediaById(id){return {...(base.find(r=>r.id===id)||{}),...(remote.media[id]||{}),...(local.media[id]||{})};}
 const sermonCategories=["predications","enseignements bibliques","evangelisation"];
 const isMusic=r=>["chants","louange","adoration","chorales","folklore","musique"].includes(fold(r.category))||
   (!sermonCategories.includes(fold(r.category))&&groups.some(g=>fold(g)===fold(r.group)));
-const isSermon=r=>sermonCategories.includes(fold(r.category))&&!isMusic(r);
-const canEmbed=r=>["predications","enseignements bibliques","conferences","seminaires","formations","interviews","temoignages"].includes(fold(r.category))&&!isMusic(r)&&/^[\w-]{11}$/.test(r.id||"");
+const isSermon=r=>!isMusic(r)&&(sermonCategories.includes(fold(r.category))||/\b(predication|predications|sermon|enseignement biblique|enseignements bibliques)\b/.test(fold(r.title)));
+const canEmbed=r=>{
+  if(!/^[\w-]{11}$/.test(r.id||"")||isMusic(r))return false;
+  const category=fold(r.category), title=fold(r.title);
+  const musical=/\b(chant|chants|cantique|cantiques|chorale|louange|adoration|folklore|zinli|zen[i]i?|toba|gota|masse|massegohoun|fanfare|musique|gospel|cover|remix)\b/.test(title);
+  const documentary=/\b(documentaire|interview|conference|seminaire|formation|temoignage|predication|sermon|enseignement biblique|journal|actualites|magazine)\b/.test(title);
+  return !musical&&(["predications","enseignements bibliques","conferences","seminaires","formations","interviews","temoignages","evangelisation","conventions"].includes(category)||isSermon(r)||documentary);
+};
 const originalFileUrl=v=>typeof v==="string"&&(/^https:\/\/res\.cloudinary\.com\//.test(v)||(/^assets\//.test(v)&&!v.includes("..")));
 const ownedUrl=r=>originalFileUrl(r.originalUrl)?r.originalUrl:originalFileUrl(r.url)?r.url:"";
-const match=(r,q)=>fold([r.title,r.category,r.group,r.rhythm,r.channel,r.year,r.parish,r.region,r.speaker].join(" ")).includes(fold(q));
+const match=(r,q)=>{
+  const text=fold([r.title,r.category,r.group,r.rhythm,r.channel,r.year,r.parish,r.region,r.speaker,r.id,r.description].join(" "));
+  return fold(q).split(/\s+/).filter(Boolean).every(word=>text.includes(word));
+};
 function mediaById(id){
-  return {...(base.find(r=>r.id===id)||{}),...(remote.media[id]||{}),...(local.media[id]||{})};
+  return {...(baseById.get(id)||{}),...(remote.media[id]||{}),...(local.media[id]||{})};
 }
 const titleFor={index:"Accueil",tv:"URHC TV",music:"URHC Music",predications:"Prédications",bibliotheque:"Bibliothèque",actualites:"Actualités",evenements:"Événements",histoire:"Histoire et patrimoine",paroisses:"Régions et paroisses",parcours:"Parcours spirituel",communaute:"Communauté",solidarite:"Solidarité",dons:"Soutenir l’œuvre",contact:"Contact",connexion:"Connexion",profil:"Mon profil",programmation:"Programmation TV"};
 Object.assign(titleFor,{vision:"Vision et mission",confession:"Confession de foi",direction:"Direction pastorale",ministeres:"Ministères",temoignages:"Témoignages",agenda:"Rencontres hebdomadaires",ressources:"Ressources bibliques"});
@@ -38,8 +53,7 @@ document.addEventListener("error",e=>{if(e.target.matches?.("[data-thumb]"))e.ta
 function likes(){try{return JSON.parse(localStorage.getItem("urhc-likes-v2"))||[];}catch{return [];}}
 function card(r){
   const href="media.html?id="+encodeURIComponent(r.id);
-  const watch=canEmbed(r)||ownedUrl(r)?href+"&play=1":href;
-  return '<article class="media-card"><a href="'+watch+'" aria-label="'+esc(r.title)+'">'+cover(r)+'</a><div class="card-body"><div class="meta">'+esc(r.group||r.category||"Média")+' · '+esc(r.year||"Archive")+'</div><h3><a href="'+href+'">'+esc(r.title)+'</a></h3><p class="muted">'+esc(r.channel||r.speaker||"URHC Connect")+'</p><div class="card-foot"><span class="muted">'+esc(r.views!==""&&r.views!=null?Number(r.views).toLocaleString("fr-FR")+" vues YT":"")+'</span><button class="mini" data-like="'+esc(r.id)+'" aria-pressed="'+likes().includes(r.id)+'">'+(likes().includes(r.id)?"♥":"♡")+'</button></div></div></article>';
+  return '<article class="media-card"><a href="'+href+'" data-open-media="'+esc(r.id)+'" aria-label="Regarder '+esc(r.title)+'">'+cover(r)+'</a><div class="card-body"><div class="meta">'+esc(r.group||r.category||"Média")+' · '+esc(r.year||"Archive")+'</div><h3><a href="'+href+'" data-open-media="'+esc(r.id)+'">'+esc(r.title)+'</a></h3><p class="muted">'+esc(r.channel||r.speaker||"URHC Connect")+'</p><div class="card-foot"><span class="muted">'+esc(r.views!==""&&r.views!=null?Number(r.views).toLocaleString("fr-FR")+" vues YT":"")+'</span><button class="mini" data-like="'+esc(r.id)+'" aria-pressed="'+likes().includes(r.id)+'">'+(likes().includes(r.id)?"♥":"♡")+'</button></div></div></article>';
 }
 function grid(list){return list.length?'<div class="media-grid">'+list.map(card).join("")+'</div>':empty("Aucun résultat pour ces critères.");}
 function link(h,t,primary=false){return '<a class="btn '+(primary?"primary":"")+'" href="'+esc(h)+'">'+esc(t)+'</a>';}
@@ -66,20 +80,23 @@ function unique(list,key){return [...new Set(list.map(r=>r[key]).filter(Boolean)
 function browse(){
   let list=allMedia();
   if(page==="music")list=list.filter(isMusic);
-  if(page==="predications")list=list.filter(isSermon);
+  const sermonScope=page==="predications";
   const desc={music:"Chants, chorales, rythmes et adorations. Explorez par groupe ou par tradition.",predications:"Retrouvez les enseignements par thème, année et intervenant.",bibliotheque:"Explorez l’ensemble du recensement audiovisuel et affinez votre recherche."}[page];
   main.innerHTML=heading("Médiathèque",titleFor[page],desc)+
+    (sermonScope?'<div class="scope-note"><span>Sans recherche, les prédications repérées sont affichées. Une recherche examine tout le catalogue.</span><button id="scope-all">Afficher tout le catalogue</button></div>':"")+
+    (page==="bibliotheque"?'<div class="scope-note"><span>Catalogue complet · '+list.length.toLocaleString("fr-FR")+' fiches visibles</span></div>':"")+
     (page==="music"?'<div class="chips" id="chips"><button class="chip active" data-group="">Tous les groupes</button>'+groups.map(g=>'<button class="chip" data-group="'+esc(g)+'">'+esc(g)+'</button>').join("")+'</div>':"")+
     '<div class="filters"><label class="search">Recherche<input id="query" placeholder="Titre, chaîne, thème…"></label>'+
     [["category","Catégorie",unique(list,"category")],["group","Groupe",unique(list,"group")],["rhythm","Rythme",rhythms],["year","Année",unique(list,"year").reverse()],["region","Région",unique(list,"region")],["parish","Paroisse",unique(list,"parish")],["speaker","Intervenant",unique(list,"speaker")],["language","Langue",unique(list,"language")]].map(([k,t,values])=>'<label>'+t+'<select data-filter="'+k+'">'+opt(values,"Tous · "+t)+'</select></label>').join("")+
     '<label>Trier<select id="sort"><option value="date">Date récente</option><option value="views">Vues YouTube</option><option value="title">Titre A–Z</option></select></label></div>'+
     '<div class="section-head"><h2>Catalogue</h2><span id="result-count" class="meta"></span></div><div id="results"></div><div id="pager" class="pager"></div>';
-  let group="",index=0;const size=24;
+  let group="",index=0,showAll=new URLSearchParams(location.search).get("scope")==="all";const size=24;
   function render(){
     const q=$("#query").value, filters=[...document.querySelectorAll("[data-filter]")];
-    const found=list.filter(r=>match(r,q)&&(!group||fold(r.group)===fold(group)||fold(r.category)===fold(group))&&filters.every(el=>!el.value||fold(r[el.dataset.filter])===fold(el.value)));
+    const found=list.filter(r=>(!sermonScope||showAll||q.trim()||isSermon(r))&&match(r,q)&&(!group||fold(r.group)===fold(group)||fold(r.category)===fold(group))&&filters.every(el=>!el.value||fold(r[el.dataset.filter])===fold(el.value)));
     const sort=$("#sort").value;
     found.sort((a,b)=>sort==="title"?a.title.localeCompare(b.title,"fr"):sort==="views"?Number(b.views||0)-Number(a.views||0):String(b.published||b.year||"").localeCompare(String(a.published||a.year||"")));
+    window.urhcPlaybackQueue=found.map(r=>r.id);
     index=Math.min(index,Math.max(0,Math.ceil(found.length/size)-1));
     $("#result-count").textContent=found.length.toLocaleString("fr-FR")+" média(s)";
     $("#results").innerHTML=grid(found.slice(index*size,(index+1)*size));
@@ -87,11 +104,124 @@ function browse(){
     if($("#prev")){$("#prev").onclick=()=>{index--;render();$("#results").scrollIntoView({block:"start"});};$("#next").onclick=()=>{index++;render();$("#results").scrollIntoView({block:"start"});};}
   }
   $("#query").oninput=()=>{index=0;render();};
+  if($("#scope-all")){
+    $("#scope-all").textContent=showAll?"Revenir aux prédications":"Afficher tout le catalogue";
+    $("#scope-all").onclick=()=>{showAll=!showAll;index=0;$("#query").value="";document.querySelectorAll("[data-filter]").forEach(el=>el.value="");$("#scope-all").textContent=showAll?"Revenir aux prédications":"Afficher tout le catalogue";render();};
+  }
   $("#sort").onchange=()=>{index=0;render();};
   document.querySelectorAll("[data-filter]").forEach(el=>el.onchange=()=>{index=0;render();});
   if($("#chips"))$("#chips").onclick=e=>{const b=e.target.closest("[data-group]");if(!b)return;group=b.dataset.group;index=0;$("#chips").querySelectorAll("button").forEach(x=>x.classList.toggle("active",x===b));render();};
   render();
 }
+
+let sharedDialog=null, sharedQueue=[], sharedIndex=0, sharedId="";
+function stopSharedPlayer(){
+  if(!sharedDialog)return;
+  const stage=$("#shared-stage",sharedDialog);
+  if(stage)stage.replaceChildren();
+}
+function closeSharedPlayer(useHistory=true){
+  if(!sharedDialog?.open)return;
+  stopSharedPlayer();sharedDialog.close();sharedId="";
+  if(useHistory){
+    if(history.state?.urhcPlayer)history.back();
+    else{const u=new URL(location.href);u.searchParams.delete("watch");history.replaceState(history.state,"",u);}
+  }
+}
+function ensureSharedDialog(){
+  if(sharedDialog)return sharedDialog;
+  const d=document.createElement("dialog");d.className="theater";d.setAttribute("aria-label","Lecteur multimédia");
+  d.innerHTML='<div class="theater-head"><span class="meta">Lecteur URHC</span><button id="shared-close" aria-label="Fermer le lecteur">✕ Fermer</button></div>'+
+    '<h2 id="shared-title"></h2><p class="muted" id="shared-meta"></p><div id="shared-stage" class="shared-stage"></div>'+
+    '<div class="theater-controls"><button id="shared-prev">← Précédent</button><span id="shared-position" class="muted"></span><button id="shared-next">Suivant →</button></div>'+
+    '<div class="actions" id="shared-actions"></div>';
+  document.body.append(d);sharedDialog=d;
+  $("#shared-close",d).onclick=()=>closeSharedPlayer();
+  $("#shared-prev",d).onclick=()=>moveShared(-1);
+  $("#shared-next",d).onclick=()=>moveShared(1);
+  d.addEventListener("cancel",e=>{e.preventDefault();closeSharedPlayer();});
+  d.addEventListener("click",e=>{if(e.target===d)closeSharedPlayer();});
+  return d;
+}
+function moveShared(delta){
+  if(!sharedQueue.length)return;
+  sharedIndex=(sharedIndex+delta+sharedQueue.length)%sharedQueue.length;
+  openSharedPlayer(sharedQueue[sharedIndex],sharedQueue,"replace");
+}
+function openSharedPlayer(id,queue=[],mode="push"){
+  const r=mediaById(id);if(!r.id||r.hidden){toast("Média indisponible.");return;}
+  const d=ensureSharedDialog(), wasOpen=d.open;
+  stopSharedPlayer();
+  announcePlayback("shared");
+  if(welcomeAudio)welcomeAudio.pause();
+  sharedQueue=[...new Set(queue.length?queue:[id,...allMedia().map(x=>x.id)])].filter(x=>{
+    const m=mediaById(x);return m.id&&!m.hidden&&(x===id||canEmbed(m)||Boolean(ownedUrl(m)));
+  });
+  if(!sharedQueue.includes(id))sharedQueue.unshift(id);
+  sharedIndex=sharedQueue.indexOf(id);sharedId=id;
+  $("#shared-title",d).textContent=r.title;
+  $("#shared-meta",d).textContent=[r.category,r.channel,r.year].filter(Boolean).join(" · ");
+  $("#shared-position",d).textContent=(sharedIndex+1)+" / "+sharedQueue.length;
+  $("#shared-prev",d).disabled=sharedQueue.length<2;$("#shared-next",d).disabled=sharedQueue.length<2;
+  const stage=$("#shared-stage",d), own=ownedUrl(r);
+  if(own){
+    const el=document.createElement(/\.(mp3|wav|m4a|ogg)(\?|$)/i.test(own)?"audio":"video");
+    el.controls=true;el.autoplay=true;el.playsInline=true;el.src=own;stage.append(el);
+    el.play().catch(()=>{});
+  }else if(canEmbed(r)){
+    const frame=document.createElement("iframe");frame.src="https://www.youtube-nocookie.com/embed/"+r.id+"?autoplay=1"+(mode==="restore"?"&mute=1":"");
+    frame.title=r.title;frame.allow="autoplay; encrypted-media; picture-in-picture";frame.allowFullscreen=true;stage.append(frame);
+  }else{
+    stage.innerHTML='<div class="panel"><p>La lecture intégrée de cette fiche nécessite un fichier original autorisé.</p></div>';
+  }
+  const original=/^[\w-]{11}$/.test(r.id)?"https://www.youtube.com/watch?v="+r.id:"";
+  $("#shared-actions",d).innerHTML=(own?'<button id="shared-download">↓ Télécharger le fichier fourni</button>':"")+
+    '<a class="btn" href="media.html?id='+encodeURIComponent(id)+'">Fiche détaillée</a>'+
+    (original?'<a class="btn" href="'+original+'" target="_blank" rel="noopener">Source YouTube ↗</a>':"");
+  if(own)$("#shared-download",d).onclick=()=>downloadOriginal(own,r.title);
+  if(!wasOpen)d.showModal();
+  const url=new URL(location.href);url.searchParams.set("watch",id);
+  if(mode==="push"&&!wasOpen)history.pushState({urhcPlayer:true},"",url);
+  else if(mode!=="restore")history.replaceState(history.state,"",url);
+}
+async function downloadOriginal(url,title){
+  try{
+    const response=await fetch(url);if(!response.ok)throw Error("Téléchargement indisponible.");
+    const objectURL=URL.createObjectURL(await response.blob()),a=document.createElement("a");
+    a.href=objectURL;a.download=(title||"media").replace(/[\\/:*?"<>|]/g,"_")+(url.match(/\.([a-z0-9]+)(?:\?|$)/i)?.[0]?.split("?")[0]||"");
+    a.click();setTimeout(()=>URL.revokeObjectURL(objectURL),1000);
+  }catch(e){toast(e.message);}
+}
+document.addEventListener("click",e=>{
+  const a=e.target.closest("[data-open-media]");if(!a||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+  e.preventDefault();const id=a.dataset.openMedia;
+  const nearby=[...new Set([...(a.closest(".media-grid")||document).querySelectorAll("[data-open-media]")].map(x=>x.dataset.openMedia))];
+  const queue=window.urhcPlaybackQueue?.includes(id)?window.urhcPlaybackQueue:nearby;
+  openSharedPlayer(id,queue);
+});
+window.addEventListener("popstate",()=>{
+  const id=new URLSearchParams(location.search).get("watch");
+  if(id)openSharedPlayer(id,sharedQueue,"restore");else closeSharedPlayer(false);
+});
+window.addEventListener("pagehide",()=>{stopSharedPlayer();if(disposeTV)disposeTV();if(welcomeAudio)welcomeAudio.pause();});
+window.addEventListener("pageshow",e=>{
+  if(!e.persisted)return;
+  if(page==="tv")television();
+  const id=new URLSearchParams(location.search).get("watch");
+  if(id)openSharedPlayer(id,sharedQueue,"restore");
+});
+document.addEventListener("urhc-play-start",e=>{
+  if(e.detail.source==="tv"&&sharedDialog?.open)closeSharedPlayer(false);
+});
+if(playbackChannel)playbackChannel.onmessage=e=>{
+  if(e.data?.type!=="start")return;
+  if(sharedDialog?.open){
+    closeSharedPlayer(false);
+    const u=new URL(location.href);u.searchParams.delete("watch");history.replaceState(history.state,"",u);
+  }
+  document.dispatchEvent(new CustomEvent("urhc-play-start",{detail:{source:"other-tab"}}));
+  if(welcomeAudio)welcomeAudio.pause();
+};
 function mediaPage(){
   const id=new URLSearchParams(location.search).get("id"), r=mediaById(id);
   if(!r.id||r.hidden){main.innerHTML=heading("Bibliothèque","Média indisponible","Cette fiche a été retirée.")+link("bibliotheque.html","Retour à la bibliothèque");return;}
@@ -108,9 +238,7 @@ function mediaPage(){
     section("Autres médias","bibliotheque.html","Bibliothèque",'<div id="related"></div>');
   $("#related").innerHTML=grid(allMedia().filter(x=>x.id!==r.id&&(x.category===r.category||x.group&&x.group===r.group)).slice(0,4));
   if($("#watch"))$("#watch").onclick=()=>{
-    if(welcomeAudio)welcomeAudio.pause();
-    if(own){const el=document.createElement(/\.(mp3|wav|m4a|ogg)(\?|$)/i.test(url)?"audio":"video");el.controls=true;el.autoplay=true;el.muted=Boolean(new URLSearchParams(location.search).get("play"));el.src=url;$("#viewer").replaceChildren(el);}
-    else {const frame=document.createElement("iframe");frame.src="https://www.youtube-nocookie.com/embed/"+r.id+"?autoplay=1"+(new URLSearchParams(location.search).get("play")?"&mute=1":"");frame.title=r.title;frame.allow="autoplay; encrypted-media; picture-in-picture";frame.allowFullscreen=true;$("#viewer").replaceChildren(frame);}
+    openSharedPlayer(r.id,[r.id,...allMedia().filter(x=>x.id!==r.id&&x.category===r.category).map(x=>x.id)]);
   };
   if($("#watch")&&new URLSearchParams(location.search).get("play")==="1")$("#watch").click();
   if($("#download-original"))$("#download-original").onclick=async()=>{
@@ -160,6 +288,7 @@ function television(){
     index++;show();playCurrent();
   }
   function playCurrent(){
+    announcePlayback("tv");
     stopPlayer();
     const current=generation;
     const r=programs[index%programs.length];if(!r){$("#tv-status").textContent="Aucun programme lisible configuré.";return;}
@@ -196,7 +325,9 @@ function television(){
   $("#tv-next").onclick=()=>{stopPlayer();advance();};
   $("#tv-pause").onclick=()=>{playing=false;stopPlayer();show();$("#tv-status").textContent="Diffusion arrêtée.";};
   const clock=()=>$("#tv-clock").textContent=new Date().toLocaleString("fr-FR");clock();const clockTimer=setInterval(clock,1000);
-  disposeTV=()=>{playing=false;stopPlayer();clearInterval(clockTimer);};
+  const otherPlayer=e=>{if(e.detail.source!=="tv"&&playing){playing=false;stopPlayer();show();$("#tv-status").textContent="TV arrêtée pendant la lecture de l’autre média."; }};
+  document.addEventListener("urhc-play-start",otherPlayer);
+  disposeTV=()=>{playing=false;stopPlayer();clearInterval(clockTimer);document.removeEventListener("urhc-play-start",otherPlayer);};
   if(programs.length){playing=true;playCurrent();}else $("#tv-status").textContent="Aucun programme lisible configuré.";
 }
 let youtubeReady;
@@ -412,17 +543,22 @@ function adminCatalog(root){
     '<div id="admin-rows"></div><div class="pager" id="admin-pager"></div></div>';
   let index=0;const size=25;
   function render(){
-    const raw=base.map(r=>({...r,...(remote.media[r.id]||{}),...(local.media[r.id]||{})})).concat(Object.values({...remote.media,...local.media}).filter(r=>!base.some(b=>b.id===r.id)));
+    const raw=base.map(r=>({...r,...(remote.media[r.id]||{}),...(local.media[r.id]||{})})).concat(Object.values({...remote.media,...local.media}).filter(r=>!baseById.has(r.id)));
     const q=$("#admin-q").value, v=$("#visibility").value;
     const list=raw.filter(r=>match(r,q)&&(!v||(v==="hidden"?r.hidden:!r.hidden)));
     index=Math.min(index,Math.max(0,Math.ceil(list.length/size)-1));
     $("#admin-rows").innerHTML='<p class="meta">'+list.length+' fiche(s)</p>'+list.slice(index*size,(index+1)*size).map(r=>
       '<div class="admin-row">'+(thumb(r)?'<img src="'+esc(thumb(r))+'" alt="" loading="lazy">':"")+
       '<div class="grow"><h3>'+esc(r.title)+'</h3><span class="muted">'+esc(r.category)+(r.hidden?" · Masqué":"")+'</span></div>'+
-      '<button class="mini" data-edit="'+esc(r.id)+'">Modifier</button></div>').join("");
+      '<button class="mini" data-edit="'+esc(r.id)+'">Modifier</button><button class="mini" data-toggle="'+esc(r.id)+'">'+(r.hidden?"Réafficher":"Retirer")+'</button></div>').join("");
     $("#admin-pager").innerHTML=list.length>size?'<button id="aprev" '+(index===0?"disabled":"")+'>←</button><span>'+(index+1)+' / '+Math.ceil(list.length/size)+'</span><button id="anext" '+((index+1)*size>=list.length?"disabled":"")+'>→</button>':"";
     if($("#aprev")){$("#aprev").onclick=()=>{index--;render();};$("#anext").onclick=()=>{index++;render();};}
     root.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>editMedia(b.dataset.edit,render));
+    root.querySelectorAll("[data-toggle]").forEach(b=>b.onclick=async()=>{
+      const r=mediaById(b.dataset.toggle);b.disabled=true;
+      try{await save("media",r.id,{...r,hidden:!r.hidden});render();toast(r.hidden?"Fiche réaffichée.":"Fiche retirée du site.");}
+      catch(e){b.disabled=false;toast("Modification impossible : "+e.message);}
+    });
   }
   $("#admin-q").oninput=$("#visibility").onchange=()=>{index=0;render();};render();
 }
@@ -551,6 +687,8 @@ function tvLocalPlayer(){
     '<div class="actions"><button class="primary" id="tv-play">Lancer la boucle</button><button id="tv-stop">Arrêter</button><span class="muted" id="tv-now"></span></div>';
   main.append(panel);
   const player=$("#tv-player");let files=[],i=0,active=false,url="";
+  player.addEventListener("play",()=>announcePlayback("local"));
+  document.addEventListener("urhc-play-start",e=>{if(e.detail.source!=="local"&&!player.paused){active=false;player.pause();}});
   function next(){
     if(!active||!files.length)return;
     if(url)URL.revokeObjectURL(url);
@@ -594,6 +732,12 @@ document.addEventListener("click",e=>{
 $("#mobile-menu").onclick=()=>{const open=$("#nav").classList.toggle("open");$("#mobile-menu").setAttribute("aria-expanded",String(open));};
 renderPage();
 applyIdentity();
+const initialWatch=new URLSearchParams(location.search).get("watch");
+if(initialWatch&&!sharedDialog?.open)openSharedPlayer(initialWatch,window.urhcPlaybackQueue||[],"restore");
+document.getElementById("site-back")?.addEventListener("click",()=>{
+  let internal=false;try{internal=new URL(document.referrer).origin===location.origin;}catch{}
+  if(internal||history.state?.urhcPlayer)history.back();else location.href="index.html";
+});
 requestAnimationFrame(()=>$("#site-loader")?.classList.add("done"));
 if(page==="administration"){
   if(sessionStorage.getItem("urhc-local-mode")==="1"){localMode=true;adminPanel();}
@@ -605,7 +749,7 @@ if(page==="administration"){
   loadRemote().then(changed=>{
     applyIdentity();
     if(changed&&Object.values(remote).some(x=>Object.keys(x).length)&&!["connexion","profil","communaute"].includes(page)){
-      if(!document.activeElement?.matches("input,textarea,select,video,audio"))renderPage();
+      if(!sharedDialog?.open&&!document.activeElement?.matches("input,textarea,select,video,audio"))renderPage();
     }
   });
 }
