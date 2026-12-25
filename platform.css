@@ -33,3 +33,17 @@
 @keyframes loader-fallback{0%,85%{opacity:1;visibility:visible}100%{opacity:0;visibility:hidden}}
 .tv-screen{aspect-ratio:16/9;background:#150307}.tv-screen iframe,.tv-screen video,.tv-screen #youtube-tv-player{width:100%;height:100%;aspect-ratio:16/9;border:0;display:block}
 .brand-icon img{width:100%;height:100%;object-fit:contain}.sound-control{font-size:11px;padding:7px 10px}
+.history-bar{display:flex;align-items:center;gap:9px;padding-top:12px;color:var(--muted);font-size:12px}
+.history-bar button{font-size:11px;padding:5px 10px}.history-bar a{color:var(--gold)}
+body[data-page="index"] .history-bar{display:none}
+.scope-note{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0;padding:12px 15px;border:1px solid var(--line);border-radius:11px;background:#320b11;color:var(--muted);font-size:13px}
+dialog.theater{width:min(960px,94vw);max-width:94vw;padding:20px;overflow:auto;background:linear-gradient(145deg,#340c12,#1d0509);box-shadow:0 20px 90px #090001cc}
+.theater-head,.theater-controls{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.theater h2{font-size:clamp(19px,2.5vw,30px);margin:9px 0 3px}
+.shared-stage{width:100%;aspect-ratio:16/9;background:#130306;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:14px 0}
+.shared-stage iframe,.shared-stage video{width:100%;height:100%;border:0;display:block}
+.shared-stage audio{width:100%;margin-top:20%}.shared-stage .panel{height:100%;display:grid;place-content:center}
+.theater-controls{margin:10px 0 14px}.theater button:disabled{opacity:.45;cursor:default}
+.theater .actions{border-top:1px solid var(--line);padding-top:12px}
+@media(max-width:1020px){.mobile-menu{display:inline-flex;margin-left:auto}.header-inner nav{display:none;position:absolute;top:75px;left:0;right:0;background:#230509;padding:12px 22px;align-items:stretch;border-bottom:1px solid var(--line)}.header-inner nav.open{display:flex;flex-direction:column}.header-inner nav>a{padding:8px}.menu-panel{position:static;width:100%;box-shadow:none}}
+@media(max-width:600px){.scope-note{align-items:flex-start;flex-direction:column}dialog.theater{padding:12px}.theater-controls button{padding:7px 9px}.theater-controls .muted{font-size:11px}}
